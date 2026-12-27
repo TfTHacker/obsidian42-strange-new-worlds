@@ -9,7 +9,7 @@ import {
 	type TFile,
 	type WorkspaceLeaf,
 } from "obsidian";
-import { buildLinksAndReferences, getLinkReferencesForFile, removeLinkReferencesForFile, setPluginVariableForIndexer } from "./indexer";
+import { buildLinksAndReferences, getLinkReferencesForFile, removeLinkReferencesForFiles, setPluginVariableForIndexer } from "./indexer";
 import { DEFAULT_SETTINGS, type Settings } from "./settings";
 import SnwAPI from "./snwApi";
 import { setPluginVariableForUIC } from "./ui/components/uic-ref--parent";
@@ -79,11 +79,16 @@ export default class SNWPlugin extends Plugin {
 			true,
 		);
 
-		// Updates reference index for a single file by removing and re-adding the references
+		// Updates reference index for the changed files by removing and re-adding their references.
+		// Files are collected first, as several can change within one debounce period (sync, git, find and replace).
+		const changedFiles = new Map<TFile, CachedMetadata>();
 		const indexFileUpdateDebounce = debounce(
-			async (file: TFile, data: string, cache: CachedMetadata) => {
-				await removeLinkReferencesForFile(file);
-				getLinkReferencesForFile(file, cache);
+			() => {
+				// Skip files deleted or replaced since then, the full index update handles those.
+				const files = new Map([...changedFiles].filter(([file]) => this.app.vault.getAbstractFileByPath(file.path) === file));
+				changedFiles.clear();
+				removeLinkReferencesForFiles(files.keys());
+				for (const [file, cache] of files) getLinkReferencesForFile(file, cache);
 				updateHeadersDebounce();
 				updatePropertiesDebounce();
 				updateAllSnwLiveUpdateReferencesDebounce();
@@ -95,7 +100,12 @@ export default class SNWPlugin extends Plugin {
 		this.registerEvent(this.app.vault.on("rename", indexFullUpdateDebounce));
 		this.registerEvent(this.app.vault.on("create", indexFullUpdateDebounce));
 		this.registerEvent(this.app.vault.on("delete", indexFullUpdateDebounce));
-		this.registerEvent(this.app.metadataCache.on("changed", indexFileUpdateDebounce));
+		this.registerEvent(
+			this.app.metadataCache.on("changed", (file, _data, cache) => {
+				changedFiles.set(file, cache);
+				indexFileUpdateDebounce();
+			}),
+		);
 
 		this.app.workspace.registerHoverLinkSource(this.appID, {
 			display: this.appName,
