@@ -9,7 +9,13 @@ import {
 	type TFile,
 	type WorkspaceLeaf,
 } from "obsidian";
-import { buildLinksAndReferences, getLinkReferencesForFile, removeLinkReferencesForFile, setPluginVariableForIndexer } from "./indexer";
+import {
+	buildLinksAndReferences,
+	clearPageCache,
+	getLinkReferencesForFile,
+	removeLinkReferencesForFile,
+	setPluginVariableForIndexer,
+} from "./indexer";
 import { DEFAULT_SETTINGS, type Settings } from "./settings";
 import SnwAPI from "./snwApi";
 import { setPluginVariableForUIC } from "./ui/components/uic-ref--parent";
@@ -92,9 +98,15 @@ export default class SNWPlugin extends Plugin {
 			true,
 		);
 
-		this.registerEvent(this.app.vault.on("rename", indexFullUpdateDebounce));
-		this.registerEvent(this.app.vault.on("create", indexFullUpdateDebounce));
-		this.registerEvent(this.app.vault.on("delete", indexFullUpdateDebounce));
+		// The full update is delayed, but the cached pages are out of date at once
+		const onFileListChange = () => {
+			clearPageCache();
+			indexFullUpdateDebounce();
+		};
+
+		this.registerEvent(this.app.vault.on("rename", onFileListChange));
+		this.registerEvent(this.app.vault.on("create", onFileListChange));
+		this.registerEvent(this.app.vault.on("delete", onFileListChange));
 		this.registerEvent(this.app.metadataCache.on("changed", indexFileUpdateDebounce));
 
 		this.app.workspace.registerHoverLinkSource(this.appID, {

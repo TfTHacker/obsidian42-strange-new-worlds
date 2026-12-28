@@ -5,7 +5,6 @@ import type SNWPlugin from "./main";
 import type { TransformedCache } from "./types";
 
 let indexedReferences = new Map();
-let lastUpdateToReferences = 0;
 let plugin: SNWPlugin;
 
 export function setPluginVariableForIndexer(snwPlugin: SNWPlugin) {
@@ -32,6 +31,7 @@ export const getLinkReferencesForFile = (file: TFile, cache: CachedMetadata) => 
 	if (plugin.settings.enableIgnoreObsExcludeFoldersLinksFrom && file?.path && plugin.app.metadataCache.isUserIgnored(file?.path)) {
 		return;
 	}
+	clearPageCache();
 	for (const item of [cache?.links, cache?.embeds, cache?.frontmatterLinks]) {
 		if (!item) continue;
 		for (const ref of item) {
@@ -89,6 +89,7 @@ export const removeLinkReferencesForFile = async (file: TFile) => {
 		const filtered = items.filter((item: { sourceFile?: TFile }) => item?.sourceFile?.path !== file.path);
 		filtered.length === 0 ? indexedReferences.delete(key) : indexedReferences.set(key, filtered);
 	}
+	clearPageCache();
 };
 
 /**
@@ -100,33 +101,36 @@ export function buildLinksAndReferences(): void {
 	if (plugin.showCountsActive !== true) return;
 
 	indexedReferences = new Map();
+	clearPageCache();
 	for (const file of plugin.app.vault.getMarkdownFiles()) {
 		const fileCache = plugin.app.metadataCache.getFileCache(file);
 		if (fileCache) getLinkReferencesForFile(file, fileCache);
 	}
 
 	if (window.snwAPI) window.snwAPI.references = indexedReferences;
-	lastUpdateToReferences = Date.now();
 }
 
 // following MAP works as a cache for the getCurrentPage call. Based on time elapsed since last update, it just returns a cached transformedCache object
 const cacheCurrentPages = new Map<string, TransformedCache>();
 
+// Called whenever indexedReferences changes, and from main.ts as soon as a file is created, renamed or deleted, as links can then point to another file
+export function clearPageCache(): void {
+	cacheCurrentPages.clear();
+}
+
 // Provides an optimized view of the cache for determining the block count for references in a given page
 export function getSNWCacheByFile(file: TFile): TransformedCache {
 	if (plugin.showCountsActive !== true) return {};
 
-	// Check if references have been updated since last cache update, and if cache is old
-	const cachedPage = cacheCurrentPages.get(file.path.toLocaleUpperCase());
-	if (cachedPage) {
-		const cachedPageCreateDate = cachedPage.createDate ?? 0;
-		if (lastUpdateToReferences < cachedPageCreateDate && cachedPageCreateDate + 1000 > Date.now()) {
-			return cachedPage;
-		}
+	const cachedMetaData = plugin.app.metadataCache.getFileCache(file);
+
+	// Reuse the cached page if the file's metadata is the same and the page is less than a second old
+	const cachedPage = cacheCurrentPages.get(file.path);
+	if (cachedPage && cachedPage.cacheMetaData === cachedMetaData && Math.abs(Date.now() - (cachedPage.createDate ?? 0)) < 1000) {
+		return cachedPage;
 	}
 
 	const transformedCache: TransformedCache = {};
-	const cachedMetaData = plugin.app.metadataCache.getFileCache(file);
 	if (!cachedMetaData) return transformedCache;
 	const filePathInUppercase = file.path.toLocaleUpperCase();
 
