@@ -83,10 +83,11 @@ export const getLinkReferencesForFile = (file: TFile, cache: CachedMetadata) => 
 	}
 };
 
-// removes existing references from the map, used with getLinkReferencesForFile to rebuild the refeences
-export const removeLinkReferencesForFile = async (file: TFile) => {
+// removes existing references of the given files from the map, used with getLinkReferencesForFile to rebuild the references
+export const removeLinkReferencesForFiles = (files: Iterable<TFile>) => {
+	const paths = new Set(Array.from(files, (file) => file.path));
 	for (const [key, items] of indexedReferences.entries()) {
-		const filtered = items.filter((item: { sourceFile?: TFile }) => item?.sourceFile?.path !== file.path);
+		const filtered = items.filter((item: { sourceFile?: TFile }) => !paths.has(item?.sourceFile?.path ?? ""));
 		filtered.length === 0 ? indexedReferences.delete(key) : indexedReferences.set(key, filtered);
 	}
 };
