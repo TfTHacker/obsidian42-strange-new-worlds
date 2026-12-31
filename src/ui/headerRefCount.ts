@@ -100,7 +100,7 @@ function processHeader(mdView: MarkdownView) {
 	let showTippy = true;
 	const tippyObject = tippy(wrapper, {
 		interactive: true,
-		appendTo: () => document.body,
+		appendTo: (reference) => reference.ownerDocument.body,
 		allowHTML: true,
 		zIndex: 9999,
 		placement: "auto-end",
