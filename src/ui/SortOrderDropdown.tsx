@@ -48,15 +48,18 @@ export const SortOrderDropdown: FunctionComponent<HelpSourceButtonProps> = ({ pl
 	};
 
 	useEffect(() => {
+		const ownerDocument = menuRef.current?.ownerDocument;
+		if (!ownerDocument) return;
+
 		const handleClickOutside = (event: MouseEvent) => {
 			if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
 				setIsOpen(false);
 			}
 		};
 
-		document.addEventListener("mousedown", handleClickOutside);
+		ownerDocument.addEventListener("mousedown", handleClickOutside);
 		return () => {
-			document.removeEventListener("mousedown", handleClickOutside);
+			ownerDocument.removeEventListener("mousedown", handleClickOutside);
 		};
 	}, []);
 
